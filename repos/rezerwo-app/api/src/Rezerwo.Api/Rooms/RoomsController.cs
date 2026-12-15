@@ -8,7 +8,7 @@ using Rezerwo.Finance.Weeks;
 namespace Rezerwo.Api.Rooms;
 
 [ApiController, Route("rooms")]
-public class RoomsController(Db db) : ControllerBase
+public class RoomsController(Db db, TimeProvider time) : ControllerBase
 {
     [HttpGet]
     public async Task<IEnumerable<Room>> List(
@@ -18,11 +18,13 @@ public class RoomsController(Db db) : ControllerBase
     {
         await using var c = db.Open();
         var rows = await c.QueryAsync<RoomRow>(
-            "SELECT id,office_id,name,capacity,hourly_rate_minor,equipment,is_active "
-                + "FROM rooms WHERE (@officeId IS NULL OR office_id=@officeId) AND is_active=1",
+            "SELECT r.id,r.office_id,r.name,r.capacity,r.hourly_rate_minor,r.equipment,r.is_active,"
+                + "o.time_zone "
+                + "FROM rooms r JOIN offices o ON o.id=r.office_id "
+                + "WHERE (@officeId IS NULL OR r.office_id=@officeId) AND r.is_active=1",
             new { officeId }
         );
-        return rows.Select(r => new
+        var selected = rows.Select(r => new
             {
                 r,
                 Equipment = JsonSerializer.Deserialize<string[]>(r.equipment ?? "[]")
@@ -32,15 +34,38 @@ public class RoomsController(Db db) : ControllerBase
                 equipment is null
                 || r.Equipment.Contains(equipment, StringComparer.OrdinalIgnoreCase)
             )
-            .Select(r => new Room(
-                r.r.id,
-                r.r.office_id,
-                r.r.name,
-                r.r.capacity,
-                r.r.hourly_rate_minor,
-                r.Equipment.Length > 0 ? r.Equipment : null,
-                r.r.is_active != 0
-            ));
+            .ToList();
+        var counts = new Dictionary<int, int>();
+        var now = time.GetUtcNow();
+        foreach (var group in selected.GroupBy(r => r.r.time_zone))
+        {
+            var zone = TimeZoneInfo.FindSystemTimeZoneById(group.Key);
+            var (start, end) = FinanceWeekWindow.ForInstant(now, zone);
+            var ids = group.Select(r => r.r.id).ToArray();
+            var found = await c.QueryAsync<CountRow>(
+                "SELECT room_id, COUNT(*) AS booking_count FROM bookings WHERE status='confirmed' "
+                    + "AND starts_at_utc >= @start AND starts_at_utc < @end AND room_id IN @ids "
+                    + "GROUP BY room_id",
+                new
+                {
+                    start,
+                    end,
+                    ids,
+                }
+            );
+            foreach (var row in found)
+                counts[row.room_id] = row.booking_count;
+        }
+        return selected.Select(r => new Room(
+            r.r.id,
+            r.r.office_id,
+            r.r.name,
+            r.r.capacity,
+            r.r.hourly_rate_minor,
+            r.Equipment.Length > 0 ? r.Equipment : null,
+            r.r.is_active != 0,
+            counts.GetValueOrDefault(r.r.id)
+        ));
     }
 
     [HttpGet("{id:int}/availability")]
@@ -82,5 +107,8 @@ file sealed record RoomRow(
     int capacity,
     int hourly_rate_minor,
     string? equipment,
-    int is_active
+    int is_active,
+    string time_zone
 );
+
+file sealed record CountRow(int room_id, int booking_count);
