@@ -32,7 +32,6 @@ Legenda: **[U]** ustalenie z kodu, **[P]** przypuszczenie.
 | `api/src/Rezerwo.Api/Infrastructure/SqliteExtensions.cs` | `SeedAsync` | Przy zegarze domyślnym (`2026-12-01T09:00Z`): 20 rezerwacji z 2–6.12, po 4 dla sal 1–5; Lizbona 0; sala 6 nieaktywna. Daty z parametrów `DateTime` UTC. Zmiana zegara przed `CreateClient()` przesuwa seed. | [U] z kodu; liczników nie mierzono |
 | `api/src/Rezerwo.Api/Bookings/BookingService.cs:41` | walidacja `opens_at` | `POST /bookings` odrzuca start przed 08:00 lokalnie, więc rezerwacje graniczne (05:59/06:00) trzeba wstawić bezpośrednio do bazy testowej przez `Db`. | [U] |
 | `web/packages/api-client/src/index.ts:48-54` | `ApiRoom`, `mapRoom` | Jawne mapowanie, nowe pole zostanie zignorowane. Brak słów „week/tydzień" w `web/`. | [U] |
-| `web/packages/api-client/src/index.ts:52` | `mapRoom` | Czyta `raw.officeId` (camelCase), podczas gdy API zwraca `office_id`. Istniejąca niespójność, niezwiązana z REZ-101. | [U] |
 | `tickets/REZ-100.md` | reguła 9 | Licznik widzi tylko office manager tego biura i admin, także przez API. `RoomsController` nie ma `[Authorize]`, a `api-rooms.spec.ts` czyta `/rooms` jako `X-User-Id: 1`. Plan REZ-101 tego nie obejmuje. | [U] |
 | `tickets/REZ-101.md` | wymagania | Nie definiuje „bieżącego tygodnia"; opiera się na zewnętrznym źródle (OpenWiki). | [U] |
 
